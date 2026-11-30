@@ -5,6 +5,7 @@
     "lib": ["ES2022"],
     "declaration": true,
     "strict": true,
+    "isolatedModules": true,
     "noImplicitAny": true,
     "strictNullChecks": true,
     "noUnusedLocals": true,

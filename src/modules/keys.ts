@@ -1,5 +1,4 @@
 // SECURITY: CSPRNG만 사용. Math.random() 절대 사용 금지.
-import { randomBytes } from 'node:crypto';
 import type { QuantumSafe } from '../client';
 import type {
   Algorithm,
@@ -9,6 +8,7 @@ import type {
   RegisterKeyOptions,
   RegisteredKey,
 } from '../types';
+import { generateKeyPairHex } from '../crypto/mldsa';
 
 /** 알고리즘별 메타정보 (키/서명 크기 — NIST 표준 기준) */
 const ALGORITHM_INFO: Record<Algorithm, AlgorithmInfo> = {
@@ -21,17 +21,17 @@ const ALGORITHM_INFO: Record<Algorithm, AlgorithmInfo> = {
 /**
  * 키 생성/등록 모듈
  *
- * - generate(): 로컬에서 키 쌍 생성 (네트워크 미사용)
+ * - generate(): 로컬에서 실 PQC 키 쌍 생성 (@noble/post-quantum, 네트워크 미사용)
  * - register(): 공개키를 서버에 등록 (프라이빗 키 전송 안 함)
  */
 export class KeysModule {
   constructor(private readonly client: QuantumSafe) {}
 
   /**
-   * 로컬 PQC 키 쌍 생성
+   * 로컬 실 PQC 키 쌍 생성 (@noble/post-quantum)
    *
-   * ⚠️ v1에서는 올바른 크기의 CSPRNG 랜덤 바이트를 생성합니다.
-   * 실 PQC 키가 필요하면 Python SDK 또는 네이티브 바인딩을 사용하세요.
+   * FIPS 204(ML-DSA) / FIPS 205(SLH-DSA) 표준 구현. 브라우저/Node 모두 동작하며
+   * 서버(pqcrypto/liboqs) 및 AWS KMS와 상호운용됩니다.
    * 프라이빗 키는 절대 서버로 전송되지 않습니다.
    */
   async generate(options: GenerateKeyOptions = {}): Promise<KeyPair> {
@@ -50,16 +50,15 @@ export class KeysModule {
       );
     }
 
-    // CSPRNG으로 키 바이트 생성 (테스트 키)
-    const pkBytes = randomBytes(info.publicKeySize);
-    const skBytes = randomBytes(info.secretKeySize);
+    // @noble/post-quantum으로 실 PQC 키 생성 (CSPRNG)
+    const { publicKey, privateKey } = generateKeyPairHex(algorithm);
 
     return {
-      publicKey: pkBytes.toString('hex'),
-      privateKey: skBytes.toString('hex'),
+      publicKey,
+      privateKey,
       algorithm,
       nistLevel: info.nistLevel,
-      isTestKey: true,
+      isTestKey: false,
     };
   }
 
